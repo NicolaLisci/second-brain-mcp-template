@@ -126,11 +126,11 @@ Secrets must be stored with `wrangler secret put` in production. Never commit `.
 
 ```bash
 npm install
-npm run cf-typegen
-npm run type-check
-npm test
+npm run verify   # tests + type-check, the same gate CI runs on every push
 npm run dev
 ```
+
+`test/retrieval-benchmark.test.ts` measures search quality (Recall@3, MRR, no-answer accuracy) on a synthetic vault. Known lexical limits, synonyms and cross-language queries, are reported but do not fail the suite.
 
 ## Deploy
 
@@ -153,6 +153,8 @@ An unauthenticated request should return an authentication challenge rather than
 The Telegram integration lets you send normal messages to a bot. The Worker can classify the message, choose the correct vault, structure it and save it.
 
 Telegram is optional. The MCP server works without it.
+
+After deploying, send `/help` to the bot once: it publishes its command menu (`/ask`, `/askpersonal`, `/askwork`, `/save`, `/work`, `/help`), which Telegram then shows when you type `/`.
 
 ## Public-template safety
 
