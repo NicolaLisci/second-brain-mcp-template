@@ -18,6 +18,12 @@ export interface SearchResult {
   coverage: number;
   /** replaced by a newer note (`status: superseded|archived`, or listed in another note's `supersedes`): ranked last, never hidden */
   superseded: boolean;
+  /** provenance, so a client can say "decided on…, according to…" without a second call; "" when the note does not say */
+  created: string; updated: string; source_url: string;
+  /** frontmatter `status`, lowercased */
+  status: string;
+  /** head sha of the vault snapshot the result was read from */
+  revision: string;
 }
 export const CANDIDATE_THRESHOLD = 3;
 /**
@@ -107,7 +113,7 @@ function bestPassage(body: string, q: string[], maxLines: number, maxChars: numb
 
 export async function searchVault(client: VaultClient & { vault: VaultId }, query: string, limit: number): Promise<SearchResult[]> {
   const q = stems(tokenize(query));
-  const { notes: loaded } = await getVaultSnapshot(client);
+  const { notes: loaded, sha: revision } = await getVaultSnapshot(client);
   const codeHits = new Set(await client.searchCode(query));
 
   // Everything a note can be matched on, cut once: also the denominator of the rarity weights.
@@ -175,6 +181,7 @@ export async function searchVault(client: VaultClient & { vault: VaultId }, quer
       const n = loaded.get(path)!;
       return {
         vault: client.vault, path, title: n.title, type: n.type, score, coverage: coverages.get(path) ?? 0, superseded: isSuperseded(path),
+        created: n.created, updated: n.updated, source_url: n.source_url, status: n.status, revision,
         excerpt: bestPassage(n.body, q, 4, 320),
         passage: bestPassage(n.body, q, 14, 900),
       };

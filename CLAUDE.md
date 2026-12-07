@@ -67,6 +67,8 @@ Two-letter tokens (AI, OS, UX) are kept by the tokenizer; two-letter grammar wor
 
 Superseded notes: `status: superseded|archived` in frontmatter, or a note's file stem listed in another note's `supersedes: [[Old]]`, multiplies its score by SUPERSEDED_FACTOR (0.3) and sets `superseded: true` on the result. It is a ranking penalty, never a filter, so history stays retrievable. Other `status` values (unread, reference, exploring) are different lifecycles and are ignored. A `[[X]]` value in frontmatter parses as a string, not a YAML list.
 
+Provenance: sb_search results and sb_get also return created, updated, source_url, status and revision (snapshot head sha), as written in frontmatter and empty when absent.
+
 ## Deployment configuration
 
 Deployment-specific values come from the environment:

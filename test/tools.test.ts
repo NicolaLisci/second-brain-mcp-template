@@ -58,6 +58,23 @@ describe("registerTools", () => {
     });
   });
 
+  describe("sb_search provenance", () => {
+    it("keeps every existing result field with its type and adds provenance", async () => {
+      const { server, work } = setup();
+      const res = await server.tools.get("sb_search")!.handler({ query: "capacity", vault: "work", limit: 10 });
+      const r = JSON.parse(res.content[0].text).results.find((x: any) => x.path === "30 Resources/Annual capacity.md");
+      for (const k of ["vault", "path", "title", "type", "excerpt", "passage"]) expect(typeof r[k]).toBe("string");
+      for (const k of ["score", "coverage"]) expect(typeof r[k]).toBe("number");
+      expect(typeof r.superseded).toBe("boolean");
+      expect(r).toMatchObject({ created: "2026-08-01", updated: "2026-08-01", source_url: "", status: "", revision: work.head });
+    });
+
+    it("tells the model to cite note and date", () => {
+      const { server } = setup();
+      expect(server.tools.get("sb_search")!.description).toMatch(/cite.*date/i);
+    });
+  });
+
   describe("sb_get", () => {
     it("returns frontmatter, body and links for an existing note", async () => {
       const { server } = setup();
@@ -68,6 +85,14 @@ describe("registerTools", () => {
       expect(body.body).toContain("Annual capacity is 1760 hours.");
       expect(body.links).toContain("Tariffe orarie interne");
       expect(typeof body.sha).toBe("string");
+    });
+
+    it("also returns created, updated, source_url, status and revision, empty when absent", async () => {
+      const { server, work } = setup();
+      const res = await server.tools.get("sb_get")!.handler({ vault: "work", path: "30 Resources/Annual capacity.md" });
+      const body = JSON.parse(res.content[0].text);
+      expect(body).toMatchObject({ created: "2026-08-01", updated: "2026-08-01", source_url: "", status: "", revision: work.head });
+      expect(Object.keys(body)).toEqual(expect.arrayContaining(["path", "frontmatter", "body", "links", "sha"]));
     });
 
     it("returns isError for a missing path", async () => {

@@ -277,3 +277,31 @@ describe("superseded notes", () => {
     expect(r.find((x) => x.path.endsWith("Older.md"))!.score).toBeLessThan(0.5);
   });
 });
+
+describe("provenance fields", () => {
+  const withFm = (fm: string, title: string, body: string) => `---\ntype: decision\ntags: []\n${fm}---\n\n# ${title}\n\n${body}\n`;
+  const files = (): FakeOctokit => {
+    const ok = new FakeOctokit();
+    ok.files.set("30 Resources/With fields.md", withFm("status: Active\ncreated: 2026-03-01\nupdated: 2026-04-02\nsource_url: https://example.test/doc\n", "Zeppelin choice", "Unique word zeppelin."));
+    ok.files.set("30 Resources/No fields.md", withFm("", "Another zeppelin choice", "Unique word zeppelin."));
+    return ok;
+  };
+
+  it("reports created, updated, source_url, status and the snapshot revision", async () => {
+    const ok = files();
+    const r = await searchVault(new FakeVault(ok, "work"), "zeppelin", 10);
+    const x = r.find((n) => n.path.endsWith("With fields.md"))!;
+    expect(x).toMatchObject({ created: "2026-03-01", updated: "2026-04-02", source_url: "https://example.test/doc", status: "active", revision: ok.head });
+  });
+  it("returns empty strings, never invented values, when the frontmatter lacks them", async () => {
+    const r = await searchVault(new FakeVault(files(), "work"), "zeppelin", 10);
+    const x = r.find((n) => n.path.endsWith("No fields.md"))!;
+    expect(x).toMatchObject({ created: "", updated: "", source_url: "", status: "" });
+    expect(x.revision).not.toBe("");
+  });
+  it("costs no extra tarball fetch", async () => {
+    const vault = new FakeVault(files(), "work");
+    await searchVault(vault, "zeppelin", 10);
+    expect(vault.tarballFetches).toBe(1);
+  });
+});

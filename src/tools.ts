@@ -14,7 +14,7 @@ export function registerTools(server: McpServer, deps: CaptureDeps) {
     "sb_search",
     {
       description:
-        "Search the user's second brain (Obsidian vaults on GitHub). Three passes: titles/frontmatter, full text, one hop of [[wikilinks]]. Use before answering 'what did we decide about…' and before capturing. Returns vault, path, title, type, excerpt, score, superseded. Results with superseded=true are replaced by a newer note: do not present them as the current decision, and cite the replacing note instead.",
+        "Search the user's second brain (Obsidian vaults on GitHub). Three passes: titles/frontmatter, full text, one hop of [[wikilinks]]. Use before answering 'what did we decide about…' and before capturing. Returns vault, path, title, type, excerpt, score, superseded, plus created, updated, source_url, status and revision (empty when the note does not say). When you answer from a result, cite the note and its date (updated, else created); never invent either. Results with superseded=true are replaced by a newer note: do not present them as the current decision, and cite the replacing note instead.",
       inputSchema: {
         query: z.string().min(2),
         vault: z.enum(["work", "personal", "both"]).default("both"),
@@ -39,7 +39,7 @@ export function registerTools(server: McpServer, deps: CaptureDeps) {
     "sb_get",
     {
       description:
-        "Read one note from a vault: frontmatter, body, outgoing [[wikilinks]] and git sha. Use to inspect dedup candidates before choosing update vs new.",
+        "Read one note from a vault: frontmatter, body, outgoing [[wikilinks]], git sha, and the provenance fields created, updated, source_url, status, revision (empty when absent). Use to inspect dedup candidates before choosing update vs new.",
       inputSchema: {
         vault: z.enum(["work", "personal"]),
         path: z.string(),
@@ -50,7 +50,12 @@ export function registerTools(server: McpServer, deps: CaptureDeps) {
         const f = await deps.clients[vault].getFile(path);
         if (!f) return fail(new CaptureError("not_found", `${path} not found in ${vault}`));
         const { frontmatter, body } = parseNote(f.content);
-        return text({ path, frontmatter, body, links: extractWikilinks(body), sha: f.sha });
+        const s = (k: string) => (frontmatter[k] == null ? "" : String(frontmatter[k]).trim());
+        return text({
+          path, frontmatter, body, links: extractWikilinks(body), sha: f.sha,
+          created: s("created"), updated: s("updated"), source_url: s("source_url"), status: s("status").toLowerCase(),
+          revision: await deps.clients[vault].headSha(),
+        });
       } catch (e) {
         return fail(e);
       }

@@ -8,7 +8,9 @@ export interface ParsedNote { title: string; type: string; body: string; bodyTok
   /** frontmatter `status`, lowercased; only `superseded` and `archived` mean anything to search */
   status: string;
   /** file stems (lowercased) of the notes this one replaces, from frontmatter `supersedes` */
-  supersedes: string[] }
+  supersedes: string[];
+  /** frontmatter `created`, `updated`, `source_url` as written; "" when absent, never inferred */
+  created: string; updated: string; source_url: string }
 export interface Snapshot { sha: string; notes: Map<string, ParsedNote> }
 
 /**
@@ -37,6 +39,8 @@ export function stemsOfRefs(v: string | string[] | undefined): string[] {
   return out;
 }
 
+const fm = (v: unknown): string => (v == null ? "" : String(v).trim());
+
 export async function getVaultSnapshot(client: VaultClient & { vault: VaultId }): Promise<Snapshot> {
   const sha = await client.headSha();
   const hit = cache.get(client.vault);
@@ -54,6 +58,7 @@ export async function getVaultSnapshot(client: VaultClient & { vault: VaultId })
       links: extractWikilinks(body),
       status: String(frontmatter.status ?? "").trim().toLowerCase(),
       supersedes: stemsOfRefs(frontmatter.supersedes),
+      created: fm(frontmatter.created), updated: fm(frontmatter.updated), source_url: fm(frontmatter.source_url),
     });
   }
   const snap: Snapshot = { sha, notes };
