@@ -61,6 +61,10 @@ Telegram must still behave predictably when Workers AI is unavailable.
 - src/vault-router.ts: deterministic vault-routing fallback
 - src/config.ts: reusable configuration and paths
 
+## Retrieval notes
+
+Two-letter tokens (AI, OS, UX) are kept by the tokenizer; two-letter grammar words live in STOP in src/text.ts. test/retrieval-benchmark.test.ts measures Recall@3, MRR and no-answer accuracy on a synthetic vault; known lexical limits (synonyms, cross-language) are flagged and reported, not failed. `npm run verify` runs tests and type-check.
+
 ## Deployment configuration
 
 Deployment-specific values come from the environment:

@@ -9,7 +9,8 @@
     "cf-typegen": "wrangler types",
     "type-check": "wrangler types && tsc --noEmit",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "verify": "npm test && npm run type-check"
   },
   "dependencies": {
     "@cloudflare/workers-oauth-provider": "^0.8.1",

@@ -22,6 +22,13 @@ describe("tokenize", () => {
   });
 });
 
+describe("tokenize: acronyms", () => {
+  it("keeps two-letter acronyms and drops two-letter grammar words", () => {
+    expect(tokenize("Come funziona il mio AI OS?")).toEqual(["funziona", "ai", "os"]);
+    expect(tokenize("la di un UX")).toEqual(["ux"]);
+  });
+});
+
 describe("searchVault", () => {
   it("scores title matches highest and marks them as candidates", async () => {
     const { vault } = setup();

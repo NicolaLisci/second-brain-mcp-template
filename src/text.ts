@@ -19,11 +19,17 @@ const STOP = new Set([
   "the", "and", "for", "with", "what", "when", "where", "which", "who", "how", "much", "many",
   "this", "that", "these", "those", "from", "into", "about", "have", "has", "had", "been", "are",
   "was", "were", "will", "would", "should", "could", "does", "did", "not", "you", "your", "its",
+  // two-letter function words: tokens of two characters are kept (acronyms: AI, OS, UX, CI), so
+  // the ones that are only grammar must be dropped here. "ai" is deliberately NOT listed: it is
+  // also the acronym, and the rarity weighting in search.ts discounts it where it is just Italian.
+  "il", "lo", "la", "le", "un", "di", "da", "in", "su", "ma", "se", "si", "ne", "ci", "mi", "ti",
+  "vi", "ha", "ho", "al", "del", "to", "of", "is", "it", "in", "on", "at", "or", "an", "be", "do",
+  "if", "no", "so", "as", "by", "we", "my", "me", "he", "up", "us",
 ]);
 
 export function tokenize(s: string): string[] {
   return s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase()
-    .split(/[^a-z0-9]+/).filter((t) => t.length >= 3 && !STOP.has(t));
+    .split(/[^a-z0-9]+/).filter((t) => t.length >= 2 && !STOP.has(t));
 }
 
 /**
