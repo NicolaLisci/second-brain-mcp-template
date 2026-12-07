@@ -71,6 +71,10 @@ Writing supersedes: sb_capture resolves `fields.supersedes` titles against the v
 
 Provenance: sb_search results and sb_get also return created, updated, source_url, status and revision (snapshot head sha), as written in frontmatter and empty when absent.
 
+## Telegram command menu
+
+BOT_COMMANDS in src/telegram.ts is the menu Telegram shows on "/". It is published with setMyCommands whenever the bot handles /start or /help; a test keeps it in step with parseIntent.
+
 ## Deployment configuration
 
 Deployment-specific values come from the environment:

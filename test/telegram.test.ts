@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { CaptureResult } from "../src/capture";
 import type { AiDecision } from "../src/ai-router";
-import { fallbackNote, formatReply, isDurableMessage, parseIntent, planMessage } from "../src/telegram";
+import { BOT_COMMANDS, fallbackNote, formatReply, isDurableMessage, parseIntent, planMessage, publishCommands } from "../src/telegram";
 
 describe("Telegram smart router", () => {
   it("routes explicit save commands", () => {
@@ -101,5 +101,31 @@ describe("planMessage", () => {
   it("keeps /ask explicit, whatever the model thought", () => {
     const ask = { kind: "ask", query: "tariffe orarie", vault: "work" } as const;
     expect(planMessage(ask, decision({ intent: "save" }), "tariffe orarie")).toEqual({ action: "ask", query: "tariffe orarie", vault: "work" });
+  });
+});
+
+describe("Telegram command menu", () => {
+  it("lists only commands parseIntent understands, within Telegram's limits", () => {
+    for (const { command, description } of BOT_COMMANDS) {
+      expect(command).toMatch(/^[a-z0-9_]{1,32}$/);
+      expect(description.length).toBeGreaterThan(0);
+      expect(description.length).toBeLessThanOrEqual(256);
+      expect(parseIntent(`/${command}`).kind, command).not.toBe("auto");
+    }
+    expect(BOT_COMMANDS.map((c) => c.command)).toEqual(expect.arrayContaining(["ask", "save", "work", "help"]));
+  });
+
+  it("publishes the menu with setMyCommands", async () => {
+    const calls: Array<{ url: string; body: any }> = [];
+    const fetcher = (async (url: any, init: any) => { calls.push({ url: String(url), body: JSON.parse(init.body) }); return new Response("{}", { status: 200 }); }) as typeof fetch;
+    expect(await publishCommands("TOKEN", fetcher)).toBe(true);
+    expect(calls).toHaveLength(1);
+    expect(calls[0].url).toBe("https://api.telegram.org/botTOKEN/setMyCommands");
+    expect(calls[0].body.commands).toEqual(BOT_COMMANDS);
+  });
+
+  it("never throws when Telegram refuses or the network fails", async () => {
+    expect(await publishCommands("T", (async () => new Response("no", { status: 400 })) as typeof fetch)).toBe(false);
+    expect(await publishCommands("T", (async () => { throw new Error("down"); }) as typeof fetch)).toBe(false);
   });
 });

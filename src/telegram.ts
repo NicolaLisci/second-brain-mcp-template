@@ -44,7 +44,7 @@ export async function handleTelegram(request: Request, env: TelegramEnv): Promis
   const raw = (message.text ?? message.caption ?? "").trim();
   if (!raw) return new Response("ok");
   const intent = parseIntent(raw);
-  if (intent.kind === "help") { await reply(env, message.chat.id, helpText()); return new Response("ok"); }
+  if (intent.kind === "help") { await publishCommands(env.TELEGRAM_BOT_TOKEN); await reply(env, message.chat.id, helpText()); return new Response("ok"); }
 
   try {
     const octokit = createOctokit(env.GITHUB_PAT);
@@ -224,6 +224,34 @@ async function runSave(
     result = await capture({ ...baseInput, mode: "new", dedup_token: result.dedup_token }, deps);
   }
   return formatReply(result, plan.vault, plan.trigger === "auto" ? plan.reason : null, similar);
+}
+
+/**
+ * The menu Telegram shows when the owner types "/". Published with setMyCommands every time
+ * /start or /help is handled, so a deploy that changes this list only needs one /help to show it.
+ * Every entry must be a command parseIntent understands: the test holds the two together.
+ */
+export const BOT_COMMANDS: ReadonlyArray<{ command: string; description: string }> = [
+  { command: "ask", description: "Cerca in entrambi i vault: /ask <domanda>" },
+  { command: "askpersonal", description: "Cerca solo nel personal: /askpersonal <domanda>" },
+  { command: "askwork", description: "Cerca solo nel work: /askwork <domanda>" },
+  { command: "save", description: "Salva una nota nel personal: /save <testo>" },
+  { command: "work", description: "Salva una nota nel work: /work <testo>" },
+  { command: "help", description: "Cosa so fare e come scrivermi" },
+];
+
+/** Never throws and never blocks the reply: a menu that fails to publish is not worth a failed message. */
+export async function publishCommands(token: string, fetcher: typeof fetch = fetch): Promise<boolean> {
+  try {
+    const response = await fetcher(`https://api.telegram.org/bot${token}/setMyCommands`, {
+      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ commands: BOT_COMMANDS }),
+    });
+    if (!response.ok) console.warn("Telegram setMyCommands failed", response.status);
+    return response.ok;
+  } catch (error) {
+    console.warn("Telegram setMyCommands failed", error);
+    return false;
+  }
 }
 
 export function parseIntent(raw:string):ParsedIntent{const t=raw.trim();if(t==="/start"||t==="/help")return{kind:"help"};const aw=commandBody(t,"/askwork");if(aw!==null)return{kind:"ask",query:aw,vault:"work"};const ap=commandBody(t,"/askpersonal");if(ap!==null)return{kind:"ask",query:ap,vault:"personal"};const a=commandBody(t,"/ask");if(a!==null)return{kind:"ask",query:a,vault:"both"};const sw=commandBody(t,"/savework");if(sw!==null)return{kind:"save",text:sw,vault:"work",forced:true};const s=commandBody(t,"/save");if(s!==null)return{kind:"save",text:s,vault:"personal",forced:true};const w=commandBody(t,"/work");if(w!==null)return{kind:"save",text:w,vault:"work",forced:true};return{kind:"auto",text:t};}
