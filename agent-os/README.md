@@ -42,6 +42,7 @@ L'agente ti accompagna passo per passo.
 | Ritrovare una decisione | "cosa avevo deciso su…?" |
 | Importare documenti esistenti | "scansiona questa cartella per il second brain" |
 | Riordinare le note nuove | "sb-review" |
+| Sapere cosa è in sospeso | "briefing" oppure "cosa è cambiato dal 1° del mese?" |
 | Correggere come lavora l'AI | dillo: finisce in `MEMORY.md` e vale per tutte |
 
 ## Cosa c'è qui dentro

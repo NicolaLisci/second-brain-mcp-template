@@ -27,13 +27,15 @@ After an automatic capture, tell the owner in one line: vault and note title.
 ## Automatic flow
 
 - **Session start**: `bin/sb-context.sh` prints the project note whose
-  `folder:` matches the current folder, plus the open Inbox notes (Claude Code
-  and Codex run it as a `SessionStart` hook).
+  `folder:` matches the current project (the git repository name, or the folder
+  name), plus the Inbox count (Claude Code and Codex run it as a `SessionStart`
+  hook). Details in `AGENT.md`, *Session state*.
 - **During the session**: `sb_search` before re-deriving a decision;
   `sb_capture` with `trigger: "auto"` when something durable emerges (lands in
   `00 Inbox`).
 - **At intervals**: the `Stop` hook (`bin/sb-stop.sh`) asks once for a capture
-  check at the 6th turn, then every 12.
+  check at the 6th turn, then every 12, and asks whether the owner made a
+  reusable correction worth one line in `Memory/MEMORY.md`.
 - **Before leaving unfinished work**: update the project note's status and
   next actions (`sb_capture`, `mode: "update"`).
 - **Human review**: the owner runs the `sb-review` skill to promote Inbox notes.

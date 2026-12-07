@@ -33,6 +33,9 @@ constraint or rule, a domain fact not derivable from code, a source worth findin
 a correction from the owner on how to work, capture it now with sb_capture (trigger "auto",
 vault by content, real sources) and tell the owner in one line what went in. If the work left
 the project in a different state, update the vault project note's status and next actions.
+Also: did the owner correct you in a reusable way this session? If so, propose
+ONE line for Memory/MEMORY.md, stating its scope (global / project / client), and wait for
+their yes before writing it. A one-off correction is not a global rule.
 If nothing qualifies, stop again without commenting on this check.
 TXT
   exit 2

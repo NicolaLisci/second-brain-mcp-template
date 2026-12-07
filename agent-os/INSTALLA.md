@@ -53,11 +53,12 @@ The server lives in this same repository (the parent folder of `agent-os/`).
    `~/Documents/second-brain-work/90 System/Agents/Me.md`: who they are, work,
    personal interests, tools, how they like answers. Show the result, apply
    corrections, delete the template comments.
-2. Run the self-check, then the installer with the URL from Phase 2:
+2. Run the self-check (it must end with `verify: ok`), then the installer with
+   the URL from Phase 2:
 
    ```bash
    cd ~/Documents/second-brain-work/"90 System/Agents"
-   bin/test.sh
+   bin/verify.sh
    bin/install.sh https://second-brain.<account>.workers.dev/mcp
    ```
 

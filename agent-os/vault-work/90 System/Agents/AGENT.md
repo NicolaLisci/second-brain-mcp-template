@@ -27,7 +27,7 @@ add to this file and win on conflict for that folder.
    ```
 
    It prints the vault project note linked to the working folder (outcome,
-   status, next actions, decisions) and the open Inbox notes. Treat it as the
+   status, next actions, decisions) and the Inbox waiting for promotion. Treat it as the
    memory of past sessions on this project.
 4. The folder's own `CLAUDE.md` / `AGENTS.md`, when present.
 
@@ -69,9 +69,21 @@ transient state, and things already recorded elsewhere are never captured.
 After a capture, say in one line what went in and where
 (`→ SB personal: Concept "…"`), so the owner can stop it.
 
+Decisions worth revisiting (not every choice) are captured as a `concept` note with the
+tag `decision` and these labelled parts in the body: Context, Alternatives considered,
+Rationale, Assumptions, Revisit when, Outcome (empty until known). One that changes an
+earlier decision lists it in `supersedes`; the old note is never edited.
+
 Vault choice from content: employer, clients, colleagues → `work`; own
 interests, projects and life → `personal`; ambiguous → ask. Never move work
 content into `personal`.
+
+On Claude Code and Codex a `Stop` hook reminds you to run the capture check at
+intervals during long sessions. On other interfaces do it yourself before closing
+a session that produced anything durable. The same reminder asks whether the owner
+corrected you in a reusable way: if so, propose ONE line for `Memory/MEMORY.md`
+with its scope (global / project / client) and write it only after the owner's
+yes; a one-off correction never becomes a global rule.
 
 ---
 
@@ -81,11 +93,45 @@ The project note in the vault is the checkpoint. At the end of a session that
 leaves work unfinished, update its **Current status** and **Next actions**
 through `sb_capture` (`mode: "update"`, `type: "project"`, `trigger: "auto"`).
 At the start of the next session the context hook prints them: say in one line
-where things stood and ask whether to resume from there or start fresh.
+where things stood and ask whether to resume from there or start fresh. Do not
+resume silently.
 
-A project note is linked to a folder by its `folder:` frontmatter field (the
-folder's name). When you create a project note for work happening in a folder,
-fill that field.
+Write the status as a handoff block inside **Current status** (no new section),
+with these fixed keys, so the next agent knows which commit it describes:
+
+```
+Handoff YYYY-MM-DD — <agent>
+- repo/branch/commit: <owner/repo> · <branch> · <short sha>
+- done: …
+- verified: <command> → <outcome>
+- blocked by: … | nothing
+- next action: …
+```
+
+If the recorded commit is no longer the branch head, the hook prints
+`Handoff outdated by N commits` (or says the commit or branch does not match):
+treat the block as possibly outdated and check the repo before relying on it.
+The `sb-brief` skill lists the open handoffs across both vaults on request.
+
+How the hook finds the project note:
+
+- The project is the name of the main git repository (linked worktrees
+  included), otherwise the folder name.
+- A note in `10 Projects` / `20 Areas` of either vault whose frontmatter
+  declares `folder: name` or `folder: [name, alias]` wins. When you create a
+  project note for work happening in a folder, fill that field.
+- Only if none declares it, a note in the work vault that mentions the text
+  `projects/<name>`.
+- If two notes declare the same folder, it prints `Ambiguous project` and
+  injects nothing: fix the `folder:` fields.
+
+If the context starts with `Vault not updated` (or `Personal vault not
+updated`), the local clone could not be refreshed: say so before relying on it.
+The Inbox shows only a count unless a project note matched, and the output is
+capped at `SB_CONTEXT_MAX_CHARS` (default 9000).
+
+Repositories with their own handoff rule keep it; the vault note is in
+addition, not instead.
 
 ## Long sessions
 
@@ -138,6 +184,7 @@ session.
 | Cross-project preference or correction | `Memory/MEMORY.md` (one line each) |
 | Durable knowledge, decision, source | second brain via `sb_capture` |
 | Personal skill | `Skills/<name>/SKILL.md` here, then rerun `bin/install.sh` |
+| Hook scripts | `bin/` here; rules for changing them in `bin/README.md` |
 | Never | `~/.claude/skills/`, `~/.codex/skills/` as originals: those are symlinks |
 
 ## Layout of this folder
@@ -150,8 +197,10 @@ session.
 ├── second-brain.md     capture / retrieval / scan procedure
 ├── Skills/             personal skills (canonical copies)
 └── bin/
+    ├── README.md       rules for changing the scripts
     ├── install.sh      wires Claude Code and Codex to this folder (idempotent)
     ├── sb-context.sh   SessionStart hook: prints SB context for a folder
     ├── sb-stop.sh      Stop hook: periodic capture checkpoint
-    └── test.sh         self-check of the scripts
+    ├── *.test.sh       tests on synthetic vaults
+    └── verify.sh       runs every check; prints `verify: ok`
 ```
