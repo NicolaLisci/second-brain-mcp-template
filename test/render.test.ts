@@ -1,8 +1,9 @@
 import { readFileSync } from "node:fs";
 import { URL } from "node:url";
 import { describe, expect, it } from "vitest";
-import { renderNote, renderUpdateSection, formatSource, isoDate } from "../src/render";
+import { renderNote, renderNoteChecked, renderUpdateSection, formatSource, isoDate } from "../src/render";
 import { parseNote } from "../src/frontmatter";
+import { stemsOfRefs } from "../src/snapshot";
 
 const tpl = (n: string) => readFileSync(new URL(`./fixtures/templates/${n}.md`, import.meta.url), "utf8");
 const meta = { capturedBy: "claude-code", trigger: "auto" as const, now: new Date("2026-08-29T13:02:00Z") };
@@ -146,5 +147,42 @@ describe("renderNote", () => {
       "- conversation: Chat con Example Person (2026-08-20)\n"
     );
     expect(md.endsWith("\n")).toBe(true);
+  });
+});
+
+describe("supersedes", () => {
+  // filename and H1 deliberately differ: Obsidian resolves [[..]] against the filename
+  const notes = new Map([
+    ["40 Decisions/Database choice 2025.md", { title: "We use a relational database" }],
+    ["40 Decisions/Log format.md", { title: "Log format" }],
+  ]);
+  it("writes an existing title as a wikilink to the file stem, in frontmatter", () => {
+    const r = renderNoteChecked("concept", tpl("Concept"), "We use a document database",
+      { ...fields, supersedes: ["We use a relational database", "log format"] }, meta, notes);
+    // a YAML flow list of quoted wikilinks: valid YAML, and Obsidian shows it as a list of links
+    expect(r.content).toContain('\nsupersedes: ["[[Database choice 2025]]", "[[Log format]]"]\n');
+    expect(stemsOfRefs(parseNote(r.content).frontmatter.supersedes)).toEqual(["database choice 2025", "log format"]);
+    expect(r.warnings).toEqual([]);
+  });
+  it("drops an invented title and says so", () => {
+    const r = renderNoteChecked("concept", tpl("Concept"), "X",
+      { ...fields, supersedes: ["Log format", "Decision never made"] }, meta, notes);
+    expect(r.content).toContain('\nsupersedes: ["[[Log format]]"]\n');
+    expect(r.content).not.toContain("Decision never made");
+    expect(r.warnings).toHaveLength(1);
+    expect(r.warnings[0]).toMatch(/supersedes.*"Decision never made".*not found/);
+  });
+  it("writes no supersedes line when nothing resolves, or when the vault could not be read", () => {
+    const none = renderNoteChecked("concept", tpl("Concept"), "X", { ...fields, supersedes: ["Decision never made"] }, meta, notes);
+    expect(none.content).not.toContain("supersedes");
+    const blind = renderNoteChecked("concept", tpl("Concept"), "X", { ...fields, supersedes: ["Log format"] }, meta);
+    expect(blind.content).not.toContain("supersedes");
+    expect(blind.warnings[0]).toMatch(/supersedes.*"Log format"/);
+  });
+  it("leaves a note without the field exactly as before", () => {
+    const r = renderNoteChecked("concept", tpl("Concept"), "One FTE", fields, meta, notes);
+    expect(r.content).toBe(renderNote("concept", tpl("Concept"), "One FTE", fields, meta));
+    expect(r.content).not.toContain("supersedes");
+    expect(r.warnings).toEqual([]);
   });
 });

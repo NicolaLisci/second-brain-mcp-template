@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseNote, serializeNote, extractWikilinks, titleOf, bumpUpdated } from "../src/frontmatter";
+import { parseNote, serializeNote, extractWikilinks, titleOf, bumpUpdated, mergeSupersedes } from "../src/frontmatter";
 
 const NOTE = `---
 type: concept
@@ -125,10 +125,57 @@ describe("wikilink values in frontmatter", () => {
     expect(frontmatter.supersedes).toBe("[[A]], [[B|alias]]");
     expect(serializeNote(frontmatter, body)).toBe(md);
   });
+  it("parses the quoted flow list sb_capture writes, round-trips it, and stemsOfRefs reads the stems", async () => {
+    const { stemsOfRefs } = await import("../src/snapshot");
+    const md = '---\ntype: concept\nsupersedes: ["[[A]]", "[[Folder/Note Two|x]]"]\n---\nbody\n';
+    const { frontmatter, body } = parseNote(md);
+    expect(frontmatter.supersedes).toEqual(['"[[A]]"', '"[[Folder/Note Two|x]]"']);
+    expect(serializeNote(frontmatter, body)).toBe(md);
+    expect(stemsOfRefs(frontmatter.supersedes)).toEqual(["a", "note two"]);
+    // a comma inside a file name is split by the parser; the stem must survive it
+    expect(stemsOfRefs(parseNote('---\nsupersedes: ["[[Costs, 2025]]", "[[B]]"]\n---\n').frontmatter.supersedes)).toEqual(["costs, 2025", "b"]);
+    // quoted plain names, without wikilinks
+    expect(stemsOfRefs(parseNote('---\nsupersedes: ["Three.md", \'Four\']\n---\n').frontmatter.supersedes)).toEqual(["three", "four"]);
+  });
   it("stemsOfRefs reduces wikilinks, paths and lists to lowercase file stems", async () => {
     const { stemsOfRefs } = await import("../src/snapshot");
     expect(stemsOfRefs("[[Folder/Note One|x]], [[Two]]")).toEqual(["note one", "two"]);
     expect(stemsOfRefs(["Three.md", "Four"])).toEqual(["three", "four"]);
     expect(stemsOfRefs(undefined)).toEqual([]);
+  });
+});
+
+describe("mergeSupersedes", () => {
+  it("adds the line as a YAML flow list of quoted wikilinks, touching nothing else", () => {
+    expect(mergeSupersedes("---\ntype: concept\n# mine\n---\nbody\n", ["A", "B"]))
+      .toEqual({ md: '---\ntype: concept\n# mine\nsupersedes: ["[[A]]", "[[B]]"]\n---\nbody\n', ok: true });
+    expect(mergeSupersedes("---\nsupersedes:\ntype: concept\n---\nbody\n", ["A"]).md)
+      .toBe('---\nsupersedes: ["[[A]]"]\ntype: concept\n---\nbody\n');
+    expect(mergeSupersedes("---\nsupersedes: []\n---\nbody\n", ["A"]).md).toBe('---\nsupersedes: ["[[A]]"]\n---\nbody\n');
+  });
+  it("extends the quoted form, keeping paths and aliases, and skips what is already listed", () => {
+    expect(mergeSupersedes('---\nsupersedes: ["[[Folder/A|x]]", \'[[C]]\']\ntype: concept\n---\nbody\n', ["a", "B"]).md)
+      .toBe('---\nsupersedes: ["[[Folder/A|x]]", "[[C]]", "[[B]]"]\ntype: concept\n---\nbody\n');
+  });
+  it("extends the legacy unquoted line and rewrites it in the quoted form", () => {
+    expect(mergeSupersedes("---\nsupersedes: [[Folder/A|x]], [[C]]\ntype: concept\n---\nbody\n", ["a", "B"]).md)
+      .toBe('---\nsupersedes: ["[[Folder/A|x]]", "[[C]]", "[[B]]"]\ntype: concept\n---\nbody\n');
+  });
+  it("is a no-op with nothing to add, and keeps CRLF and empty or missing frontmatter intact", () => {
+    for (const md of ['---\nsupersedes: ["[[A]]"]\n---\nbody\n', "---\nsupersedes: [[A]]\n---\nbody\n"]) {
+      expect(mergeSupersedes(md, [])).toEqual({ md, ok: true });
+      expect(mergeSupersedes(md, ["A"])).toEqual({ md, ok: true });
+    }
+    expect(mergeSupersedes("---\r\ntype: concept\r\n---\r\nbody\r\n", ["A"]).md)
+      .toBe('---\r\ntype: concept\r\nsupersedes: ["[[A]]"]\r\n---\r\nbody\r\n');
+    expect(mergeSupersedes("---\n\n---\nbody\n", ["A"]).md).toBe('---\nsupersedes: ["[[A]]"]\n---\nbody\n');
+    expect(mergeSupersedes("body\n", ["A"]).md).toBe('---\nsupersedes: ["[[A]]"]\n---\nbody\n');
+  });
+  it("refuses a block list or a value that is not a list of wikilinks rather than corrupt it", () => {
+    for (const md of [
+      '---\nsupersedes:\n  - "[[A]]"\n---\nbody\n',
+      '---\nsupersedes: ["[[A]]", Nota]\n---\nbody\n',
+      "---\nsupersedes: Nota vecchia\n---\nbody\n",
+    ]) expect(mergeSupersedes(md, ["C"])).toEqual({ md, ok: false });
   });
 });

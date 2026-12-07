@@ -26,4 +26,11 @@ export const NEVER_RULES = [
   "Never invent facts, sources, numbers or names that are not in the material. Rephrasing is fine, adding is not.",
 ] as const;
 
+/**
+ * How a decision gets replaced. Only for clients that can set `supersedes` (sb_capture over MCP):
+ * the Telegram router's schema has no such field, so its prompt does not carry this rule.
+ */
+export const SUPERSEDE_RULE =
+  "A decision that replaces an earlier one is a NEW note that lists the old note's exact title in supersedes; the old note is never overwritten, edited or deleted — it stays as history and search ranks it last.";
+
 export const vaultScopeLine = (id: keyof typeof VAULT_SCOPE) => `"${id}": ${VAULT_SCOPE[id]}`;

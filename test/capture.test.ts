@@ -6,6 +6,7 @@ import { createDedupToken } from "../src/dedup";
 import type { CaptureInput } from "../src/validate";
 import { FakeOctokit, FakeVault } from "./fakes";
 import { clearSnapshotCache } from "../src/snapshot";
+import { searchVault } from "../src/search";
 
 const tpl = (n: string) => readFileSync(new URL(`./fixtures/templates/${n}.md`, import.meta.url), "utf8");
 const NOW = new Date("2026-08-29T13:02:00Z");
@@ -226,5 +227,137 @@ describe("auto capture collisions", () => {
     for (let i = 2; i <= 20; i++) work.files.set(`${base}-${i}.md`, "x");
     const c = await capture(input(), deps) as any;
     await expect(capture(input({ mode: "new", dedup_token: c.dedup_token }), deps)).rejects.toThrow(/exists/);
+  });
+});
+
+describe("capture with supersedes", () => {
+  const OLD_PATH = "30 Resources/Cache choice 2025.md";
+  // filename and H1 differ on purpose: the link must name the file
+  const OLD = "---\ntype: concept\ncreated: 2025-03-01\nupdated: 2025-03-01\n---\n\n# In-memory session cache\n\n## Summary\n\nSessions stay in the memory of the process.\n";
+  const fresh = (o: Partial<CaptureInput["fields"]> = {}): Partial<CaptureInput> => ({
+    title: "Sessions on shared store", trigger: "explicit",
+    fields: { summary: "From 2026 state lives in a shared store.", sources: [{ kind: "conversation", ref: "Session 2026-08-29" }], supersedes: ["In-memory session cache"], ...o },
+  });
+
+  it("marks the old note superseded in search without rewriting it", async () => {
+    const { work, deps } = setup();
+    work.files.set(OLD_PATH, OLD);
+    const before = await searchVault(deps.clients.work, "sessions memory process", 10);
+    expect(before.find((x) => x.path === OLD_PATH)!.superseded).toBe(false);
+
+    const res = await capture(input(fresh()), deps) as any;
+    expect(res).toMatchObject({ status: "created", path: "30 Resources/Sessions on shared store.md" });
+    expect(res.warning).toBeUndefined();
+    expect(work.files.get(res.path)).toContain('\nsupersedes: ["[[Cache choice 2025]]"]\n');
+
+    const after = await searchVault(deps.clients.work, "sessions memory process", 10);
+    expect(after.find((x) => x.path === OLD_PATH)!.superseded).toBe(true);
+    expect(after.find((x) => x.path === res.path)!.superseded).toBe(false);
+    // the old note is history, not a draft: same bytes, and the commit touched one file only
+    expect(work.files.get(OLD_PATH)).toBe(OLD);
+    expect(Object.keys(work.commits.at(-1)!.files)).toEqual([res.path]);
+  });
+  it("drops a title that does not exist and reports it in the warning", async () => {
+    const { work, deps } = setup();
+    work.files.set(OLD_PATH, OLD);
+    const r = await capture(input(fresh({ supersedes: ["In-memory session cache", "Decision never made"] })), deps) as any;
+    expect(r.status).toBe("created");
+    expect(r.warning).toMatch(/supersedes.*"Decision never made".*not found/);
+    expect(work.files.get(r.path)).toContain('\nsupersedes: ["[[Cache choice 2025]]"]\n');
+    expect(work.files.get(r.path)).not.toContain("Decision never made");
+  });
+  it("keeps the template warning and the supersedes warning together", async () => {
+    const { work, deps } = setup();
+    work.files.delete("90 System/Templates/Concept.md");
+    const r = await capture(input(fresh({ supersedes: ["Decision never made"] })), deps) as any;
+    expect(r.warning).toMatch(/Concept\.md not found/);
+    expect(r.warning).toMatch(/"Decision never made"/);
+  });
+  it("works in mode new, when the check found candidates first", async () => {
+    const { work, deps } = setup();
+    work.files.set(OLD_PATH, OLD);
+    const same = { ...fresh(), title: "In-memory session cache" };
+    const c = await capture(input(same), deps) as any;
+    expect(c.status).toBe("candidates");
+    const r = await capture(input({ ...same, mode: "new", dedup_token: c.dedup_token }), deps) as any;
+    // a replacement may carry the very title it replaces: it still points at the old FILE
+    expect(work.files.get(r.path)).toContain('\nsupersedes: ["[[Cache choice 2025]]"]\n');
+    expect(work.files.get(OLD_PATH)).toBe(OLD);
+  });
+  it("update merges supersedes into the frontmatter and leaves every other byte alone", async () => {
+    const { work, deps } = setup();
+    work.files.set(OLD_PATH, OLD);
+    const target = "30 Resources/One FTE.md";
+    const original = `---
+type: concept
+tags:
+  - "quoted tag"
+# my note
+supersedes: [[Old estimate]]
+updated: 2026-08-01
+---
+
+# One FTE
+
+1 FTE = 1760 h/year.
+`;
+    work.files.set(target, original);
+    const f = { summary: "2026 figure", sources: [{ kind: "jira" as const, ref: "PROJ-1" }], supersedes: ["In-memory session cache", "One FTE", "Decision never made"] };
+    const c = await capture(input({ title: "One FTE", fields: f }), deps) as any;
+    const r = await capture(input({ title: "One FTE", mode: "update", dedup_token: c.dedup_token, target_path: target, fields: f }), deps) as any;
+    expect(r.status).toBe("updated");
+    const md = work.files.get(target)!;
+    const expectedFm = original.slice(0, original.indexOf("\n---\n", 3) + 5)
+      .replace("updated: 2026-08-01", "updated: 2026-08-29")
+      // the legacy unquoted line is rewritten as a valid YAML list when it is extended
+      .replace("supersedes: [[Old estimate]]", 'supersedes: ["[[Old estimate]]", "[[Cache choice 2025]]"]');
+    expect(md.startsWith(expectedFm)).toBe(true);
+    // the target never supersedes itself, and the invented title is reported
+    expect(r.warning).toMatch(/"Decision never made"/);
+    expect(r.warning).toMatch(/"One FTE"/);
+    expect(work.files.get(OLD_PATH)).toBe(OLD);
+    const after = await searchVault(deps.clients.work, "sessions memory process", 10);
+    expect(after.find((x) => x.path === OLD_PATH)!.superseded).toBe(true);
+    expect((await searchVault(deps.clients.work, "FTE", 10)).find((x) => x.path === target)!.superseded).toBe(false);
+  });
+  it("update adds the line when the note has none, and does not repeat one already there", async () => {
+    const { work, deps } = setup();
+    work.files.set(OLD_PATH, OLD);
+    const target = "30 Resources/One FTE.md";
+    work.files.set(target, "---\ntype: concept\ncreated: 2026-08-01\nupdated: 2026-08-01\n---\n\n# One FTE\n\n1 FTE = 1760 h/year.\n");
+    const f = { summary: "2026 figure", sources: [{ kind: "jira" as const, ref: "PROJ-1" }], supersedes: ["In-memory session cache"] };
+    for (let i = 0; i < 2; i++) {
+      const c = await capture(input({ title: "One FTE", fields: f }), deps) as any;
+      await capture(input({ title: "One FTE", mode: "update", dedup_token: c.dedup_token, target_path: target, fields: f }), deps);
+    }
+    const md = work.files.get(target)!;
+    expect(md.startsWith('---\ntype: concept\ncreated: 2026-08-01\nupdated: 2026-08-29\nsupersedes: ["[[Cache choice 2025]]"]\n---\n')).toBe(true);
+    expect(md.match(/Cache choice 2025/g)).toHaveLength(1);
+  });
+  it("update extends a list already in the quoted form, and search sees both notes as superseded", async () => {
+    const { work, deps } = setup();
+    work.files.set(OLD_PATH, OLD);
+    work.files.set("30 Resources/Old estimate.md", "---\ntype: concept\n---\n\n# Old estimate\n\nOne FTE vale 1600 ore.\n");
+    const target = "30 Resources/One FTE.md";
+    work.files.set(target, '---\ntype: concept\nsupersedes: ["[[Old estimate]]"]\nupdated: 2026-08-01\n---\n\n# One FTE\n\n1 FTE = 1760 h/year.\n');
+    const f = { summary: "2026 figure", sources: [{ kind: "jira" as const, ref: "PROJ-1" }], supersedes: ["In-memory session cache"] };
+    const c = await capture(input({ title: "One FTE", fields: f }), deps) as any;
+    const r = await capture(input({ title: "One FTE", mode: "update", dedup_token: c.dedup_token, target_path: target, fields: f }), deps) as any;
+    expect(r.warning).toBeUndefined();
+    expect(work.files.get(target)!.startsWith('---\ntype: concept\nsupersedes: ["[[Old estimate]]", "[[Cache choice 2025]]"]\nupdated: 2026-08-29\n---\n')).toBe(true);
+    expect((await searchVault(deps.clients.work, "sessions memory process", 10)).find((x) => x.path === OLD_PATH)!.superseded).toBe(true);
+    expect((await searchVault(deps.clients.work, "estimate 1600 hours", 10)).find((x) => x.path === "30 Resources/Old estimate.md")!.superseded).toBe(true);
+  });
+  it("update leaves a block-style supersedes list untouched and says so", async () => {
+    const { work, deps } = setup();
+    work.files.set(OLD_PATH, OLD);
+    const target = "30 Resources/One FTE.md";
+    work.files.set(target, '---\ntype: concept\nsupersedes:\n  - "[[Old estimate]]"\nupdated: 2026-08-01\n---\n\n# One FTE\n\n1 FTE.\n');
+    const f = { summary: "2026 figure", sources: [{ kind: "jira" as const, ref: "PROJ-1" }], supersedes: ["In-memory session cache"] };
+    const c = await capture(input({ title: "One FTE", fields: f }), deps) as any;
+    const r = await capture(input({ title: "One FTE", mode: "update", dedup_token: c.dedup_token, target_path: target, fields: f }), deps) as any;
+    expect(work.files.get(target)).toContain('supersedes:\n  - "[[Old estimate]]"\nupdated: 2026-08-29\n---');
+    expect(work.files.get(target)).not.toContain("Cache choice 2025");
+    expect(r.warning).toMatch(/supersedes.*not written/);
   });
 });

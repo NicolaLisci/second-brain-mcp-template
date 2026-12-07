@@ -1,5 +1,6 @@
 import { CAPTURE_TIMEZONE, type NoteType } from "./config";
-import { parseNote, serializeNote, type Frontmatter } from "./frontmatter";
+import { parseNote, quotedWikilinks, serializeNote, type Frontmatter } from "./frontmatter";
+import { resolveTitles, type NoteIndex } from "./vault-context";
 
 export interface CaptureSource { kind: "url" | "path" | "jira" | "conversation" | "person"; ref: string; date?: string }
 export interface CaptureFields {
@@ -7,6 +8,8 @@ export interface CaptureFields {
   why_it_matters?: string;
   fact?: string; interpretation?: string; idea?: string; decision?: string; action?: string;
   related?: string[];
+  /** TITLES of the notes this one replaces; verified against the vault, written to frontmatter only */
+  supersedes?: string[];
   sources: CaptureSource[];
   tags?: string[];
 }
@@ -80,7 +83,35 @@ function fillSection(body: string, heading: string, content: string): string {
   return content ? `${before}${heading}\n\n${content}\n\n${rest}` : `${before}${heading}\n\n${rest}`;
 }
 
+const quoted = (titles: string[]) => titles.map((t) => `"${t}"`).join(", ");
+
+/**
+ * The file stems of the notes a capture says it replaces. Same check as `related`, no cap, and
+ * unlike `related` nothing goes silently: a title that matches no note is dropped AND reported,
+ * because the caller believes an old decision is now marked replaced. Without `notes` (the vault
+ * could not be read) nothing is written: an unverified `supersedes` would sink the wrong note.
+ */
+export function resolveSupersedes(titles: string[] | undefined, notes?: NoteIndex): { stems: string[]; warnings: string[] } {
+  const wanted = (titles ?? []).map((t) => t.trim()).filter(Boolean);
+  if (!wanted.length) return { stems: [], warnings: [] };
+  if (!notes) return { stems: [], warnings: [`supersedes ${quoted(wanted)} not written: the vault could not be read to verify the titles`] };
+  const { stems, missing } = resolveTitles(notes, wanted);
+  return { stems, warnings: missing.length ? [`supersedes: ${quoted(missing)} not found in the vault, dropped; use the exact title of an existing note`] : [] };
+}
+
+/** `renderNote` when the caller has no vault to verify against: `supersedes` is then never written. */
 export function renderNote(type: NoteType, template: string, title: string, fields: CaptureFields, meta: RenderMeta): string {
+  return renderNoteChecked(type, template, title, fields, meta).content;
+}
+
+/**
+ * Render a new note. `notes` is the destination vault (a snapshot's `notes`), used only to turn
+ * `fields.supersedes` titles into `supersedes: ["[[Stem]]", "[[Stem]]"]`; what did not resolve comes
+ * back in `warnings`.
+ */
+export function renderNoteChecked(
+  type: NoteType, template: string, title: string, fields: CaptureFields, meta: RenderMeta, notes?: NoteIndex,
+): { content: string; warnings: string[] } {
   const { frontmatter, body: tplBody } = parseNote(template);
   let body = tplBody.replace(/\{\{title\}\}/g, title);
   const mapping = MAPPINGS[type];
@@ -112,10 +143,16 @@ export function renderNote(type: NoteType, template: string, title: string, fiel
     fm.source_type = fields.sources[0].kind;
     fm.source_url = fields.sources[0].ref;
   }
+  // No self-exclusion by title: the new note has no file yet, so every stem that resolves is an
+  // older note — including one that carries the very same title.
+  const superseded = resolveSupersedes(fields.supersedes, notes);
+  // An array of already-quoted items: serializeNote emits `supersedes: ["[[A]]", "[[B]]"]`, a YAML
+  // flow list Obsidian shows as links. Unquoted `[[A]], [[B]]` is not YAML and breaks its panel.
+  if (superseded.stems.length) fm.supersedes = quotedWikilinks(superseded.stems);
   fm.captured_by = meta.capturedBy;
   fm.trigger = meta.trigger;
 
-  return serializeNote(fm, body);
+  return { content: serializeNote(fm, body), warnings: superseded.warnings };
 }
 
 export function renderUpdateSection(fields: CaptureFields, meta: RenderMeta): string {

@@ -56,4 +56,14 @@ describe("validateCapture", () => {
       deny
     )).toThrow(/cannot enter personal/);
   });
+  it("accepts supersedes as an optional list of titles", () => {
+    expect(CaptureInputSchema.parse(base).fields.supersedes).toBeUndefined();
+    const withIt = CaptureInputSchema.parse({ ...base, fields: { ...base.fields, supersedes: ["Old decision"] } });
+    expect(withIt.fields.supersedes).toEqual(["Old decision"]);
+    expect(() => CaptureInputSchema.parse({ ...base, fields: { ...base.fields, supersedes: "Old decision" } })).toThrow();
+  });
+  it("applies the denylist to supersedes titles too", () => {
+    expect(() => validateCapture({ ...base, vault: "personal", fields: { ...base.fields, supersedes: ["ACME contract"] } }, deny))
+      .toThrow(/cannot enter personal/);
+  });
 });

@@ -1,9 +1,10 @@
 import { explicitPath, inboxPath, templatePath, type VaultId } from "./config";
 import { createDedupToken, verifyDedupToken } from "./dedup";
-import { bumpUpdated } from "./frontmatter";
+import { bumpUpdated, mergeSupersedes } from "./frontmatter";
 import type { VaultClient } from "./github";
-import { isoDate, renderNote, renderUpdateSection } from "./render";
+import { isoDate, renderNoteChecked, renderUpdateSection, resolveSupersedes } from "./render";
 import { CANDIDATE_THRESHOLD, searchVault, type SearchResult } from "./search";
+import { getVaultSnapshot } from "./snapshot";
 import { CaptureError, validateCapture, type CaptureInput } from "./validate";
 
 export interface CaptureDeps {
@@ -76,6 +77,26 @@ async function loadTemplate(client: VaultClient, type: CaptureInput["type"]): Pr
   throw new CaptureError("no_template", `template ${name(type)} not found in 90 System/Templates`);
 }
 
+/**
+ * The vault's notes, to verify `supersedes` titles against — loaded only when the capture carries
+ * the field. After a "check" this is the snapshot the dedup search just cached; otherwise it costs
+ * one head lookup and one tarball. Unreadable → undefined, and nothing unverified gets written.
+ */
+async function notesFor(client: VaultClient & { vault: VaultId }, input: CaptureInput) {
+  if (!input.fields.supersedes?.length) return undefined;
+  try {
+    return (await getVaultSnapshot(client)).notes;
+  } catch (error) {
+    console.warn("could not read the vault to verify supersedes", error);
+    return undefined;
+  }
+}
+
+const withWarning = (warnings: (string | undefined)[]) => {
+  const w = warnings.filter(Boolean);
+  return w.length ? { warning: w.join("; ") } : {};
+};
+
 async function writeNew(input: CaptureInput, client: VaultClient & { vault: VaultId }, meta: Meta, mode: CaptureInput["mode"]): Promise<CaptureResult> {
   const template = await loadTemplate(client, input.type);
   const type = template.type;
@@ -84,7 +105,7 @@ async function writeNew(input: CaptureInput, client: VaultClient & { vault: Vaul
   // filed later, while an MCP client that says "explicit" still files straight into PARA.
   const toInbox = input.destination ? input.destination === "inbox" : input.trigger === "auto";
   const path = toInbox ? inboxPath(input.title, meta.now, meta.timezone) : explicitPath(type, input.title);
-  const content = renderNote(type, template.content, input.title, input.fields, meta);
+  const { content, warnings } = renderNoteChecked(type, template.content, input.title, input.fields, meta, await notesFor(client, input));
   let written = path;
   const { sha } = await client.commitFiles({
     message: commitMessage(`Add ${type}: ${input.title}`, meta),
@@ -94,7 +115,7 @@ async function writeNew(input: CaptureInput, client: VaultClient & { vault: Vaul
       return [{ path: written, content }];
     },
   });
-  return { status: "created", vault: client.vault, path: written, commit: sha, ...(template.warning ? { warning: template.warning } : {}) };
+  return { status: "created", vault: client.vault, path: written, commit: sha, ...withWarning([template.warning, ...warnings]) };
 }
 
 /**
@@ -126,6 +147,15 @@ function validateTargetPath(path: string): void {
 async function writeUpdate(input: CaptureInput, client: VaultClient & { vault: VaultId }, meta: Meta): Promise<CaptureResult> {
   const path = input.target_path!;
   validateTargetPath(path);
+  // `supersedes` on an update is merged into the target's own frontmatter line, the way
+  // `updated` is bumped: in place, the rest of the file untouched. The replaced notes are never
+  // written. The target cannot supersede itself — that would sink the note being extended.
+  const resolved = resolveSupersedes(input.fields.supersedes, await notesFor(client, input));
+  const self = path.split("/").pop()!.replace(/\.md$/, "").toLowerCase();
+  const stems = resolved.stems.filter((s) => s.toLowerCase() !== self);
+  const warnings = [...resolved.warnings];
+  if (stems.length < resolved.stems.length) warnings.push(`supersedes: "${path.split("/").pop()!.replace(/\.md$/, "")}" is the note being updated, dropped`);
+  let unmergeable = false;
   const { sha } = await client.commitFiles({
     message: commitMessage(`Update ${input.type}: ${input.title}`, meta),
     files: [],
@@ -133,8 +163,11 @@ async function writeUpdate(input: CaptureInput, client: VaultClient & { vault: V
       const f = await client.getFile(path, head);
       if (!f) throw new CaptureError("missing_target", `${path} does not exist`);
       const appended = `${f.content.replace(/\n+$/, "")}\n${renderUpdateSection(input.fields, meta)}`;
-      return [{ path, content: bumpUpdated(appended, isoDate(meta.now)) }];
+      const merged = mergeSupersedes(bumpUpdated(appended, isoDate(meta.now)), stems);
+      unmergeable = !merged.ok;
+      return [{ path, content: merged.md }];
     },
   });
-  return { status: "updated", vault: client.vault, path, commit: sha };
+  if (unmergeable) warnings.push(`supersedes not written: ${path} already has a supersedes field in a form that cannot be extended safely; edit it by hand`);
+  return { status: "updated", vault: client.vault, path, commit: sha, ...withWarning(warnings) };
 }

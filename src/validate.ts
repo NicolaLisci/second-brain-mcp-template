@@ -13,6 +13,8 @@ export const FieldsSchema = z.object({
   fact: z.string().optional(), interpretation: z.string().optional(), idea: z.string().optional(),
   decision: z.string().optional(), action: z.string().optional(),
   related: z.array(z.string()).optional(),
+  supersedes: z.array(z.string()).optional()
+    .describe("Exact TITLES of existing notes in the same vault that this note replaces. Unknown titles are dropped and reported in `warning`."),
   sources: z.array(SourceSchema),
   tags: z.array(z.string()).optional(),
 }) satisfies z.ZodType<CaptureFields>;

@@ -14,6 +14,8 @@ Do not capture debugging noise, commands, transient status or small talk. When i
 
 For a durable item, call sb_capture with trigger "auto" and the appropriate vault. Follow the tool's check → inspect candidates → update/new protocol.
 
+A decision that replaces an earlier one is a NEW note that lists the old note's exact title in supersedes; the old note is never overwritten, edited or deleted — it stays as history and search ranks it last.
+
 Vault separation:
 - work = professional knowledge;
 - personal = personal interests, projects and life administration.

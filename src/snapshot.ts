@@ -25,16 +25,20 @@ export function clearSnapshotCache(): void { cache.clear(); }
 /** Alias for clearSnapshotCache, named for use as a test beforeEach hook. */
 export function resetSnapshotCache(): void { cache.clear(); }
 
-/** `[[Folder/Note|alias]]`, `Note.md` or a plain name, one or many: all reduce to a lowercase file stem. */
+/**
+ * `[[Folder/Note|alias]]`, `Note.md` or a plain name, one or many: all reduce to a lowercase file stem.
+ * `sb_capture` writes `supersedes: ["[[A]]", "[[B]]"]`, which `parseNote` hands over as the items
+ * `"[[A]]"`, quotes included, and split on every comma — so wikilinks are read from the items
+ * joined back together (a file name may contain a comma), and plain names lose their quotes.
+ */
 export function stemsOfRefs(v: string | string[] | undefined): string[] {
-  const raw = Array.isArray(v) ? v : v ? [v] : [];
+  const items = (Array.isArray(v) ? v : v ? [v] : []).map(String);
+  const links = [...items.join(", ").matchAll(/\[\[([^\]|#]+)/g)].map((m) => m[1]);
+  const plain = items.filter((i) => !i.includes("[[") && !i.includes("]]")).map((i) => i.trim().replace(/^(["'])(.*)\1$/, "$2"));
   const out: string[] = [];
-  for (const item of raw) {
-    const links = [...String(item).matchAll(/\[\[([^\]|#]+)/g)].map((m) => m[1]);
-    for (const r of links.length ? links : [String(item)]) {
-      const stem = r.trim().split("/").pop()!.replace(/\.md$/i, "").toLowerCase();
-      if (stem && !out.includes(stem)) out.push(stem);
-    }
+  for (const r of [...links, ...plain]) {
+    const stem = r.trim().split("/").pop()!.replace(/\.md$/i, "").toLowerCase();
+    if (stem && !out.includes(stem)) out.push(stem);
   }
   return out;
 }
