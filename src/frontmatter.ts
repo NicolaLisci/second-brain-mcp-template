@@ -11,7 +11,8 @@ export function parseNote(md: string): { frontmatter: Frontmatter; body: string 
     if (!kv) continue;
     const [, key, raw] = kv;
     const v = raw.trim();
-    if (v.startsWith("[") && v.endsWith("]")) {
+    // `[[Note]]` is a wikilink value, not a YAML list: `supersedes: [[A]], [[B]]` stays a string
+    if (v.startsWith("[") && !v.startsWith("[[") && v.endsWith("]")) {
       frontmatter[key] = v.slice(1, -1).split(",").map((s) => s.trim()).filter(Boolean);
     } else {
       frontmatter[key] = v;

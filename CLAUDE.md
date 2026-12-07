@@ -65,6 +65,8 @@ Telegram must still behave predictably when Workers AI is unavailable.
 
 Two-letter tokens (AI, OS, UX) are kept by the tokenizer; two-letter grammar words live in STOP in src/text.ts. test/retrieval-benchmark.test.ts measures Recall@3, MRR and no-answer accuracy on a synthetic vault; known lexical limits (synonyms, cross-language) are flagged and reported, not failed. `npm run verify` runs tests and type-check.
 
+Superseded notes: `status: superseded|archived` in frontmatter, or a note's file stem listed in another note's `supersedes: [[Old]]`, multiplies its score by SUPERSEDED_FACTOR (0.3) and sets `superseded: true` on the result. It is a ranking penalty, never a filter, so history stays retrievable. Other `status` values (unread, reference, exploring) are different lifecycles and are ignored. A `[[X]]` value in frontmatter parses as a string, not a YAML list.
+
 ## Deployment configuration
 
 Deployment-specific values come from the environment:

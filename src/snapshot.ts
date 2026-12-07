@@ -4,7 +4,11 @@ import { stems, tokenize } from "./text";
 import type { VaultClient } from "./github";
 
 /** `bodyTokens` holds STEMS, cut once per snapshot: matching re-tokenizes nothing, and both sides of a comparison are stemmed the same way. */
-export interface ParsedNote { title: string; type: string; body: string; bodyTokens: Set<string>; tags: string[]; links: string[] }
+export interface ParsedNote { title: string; type: string; body: string; bodyTokens: Set<string>; tags: string[]; links: string[];
+  /** frontmatter `status`, lowercased; only `superseded` and `archived` mean anything to search */
+  status: string;
+  /** file stems (lowercased) of the notes this one replaces, from frontmatter `supersedes` */
+  supersedes: string[] }
 export interface Snapshot { sha: string; notes: Map<string, ParsedNote> }
 
 /**
@@ -18,6 +22,20 @@ export function clearSnapshotCache(): void { cache.clear(); }
 
 /** Alias for clearSnapshotCache, named for use as a test beforeEach hook. */
 export function resetSnapshotCache(): void { cache.clear(); }
+
+/** `[[Folder/Note|alias]]`, `Note.md` or a plain name, one or many: all reduce to a lowercase file stem. */
+export function stemsOfRefs(v: string | string[] | undefined): string[] {
+  const raw = Array.isArray(v) ? v : v ? [v] : [];
+  const out: string[] = [];
+  for (const item of raw) {
+    const links = [...String(item).matchAll(/\[\[([^\]|#]+)/g)].map((m) => m[1]);
+    for (const r of links.length ? links : [String(item)]) {
+      const stem = r.trim().split("/").pop()!.replace(/\.md$/i, "").toLowerCase();
+      if (stem && !out.includes(stem)) out.push(stem);
+    }
+  }
+  return out;
+}
 
 export async function getVaultSnapshot(client: VaultClient & { vault: VaultId }): Promise<Snapshot> {
   const sha = await client.headSha();
@@ -34,6 +52,8 @@ export async function getVaultSnapshot(client: VaultClient & { vault: VaultId })
       bodyTokens: new Set(stems(tokenize(body))),
       tags: Array.isArray(frontmatter.tags) ? frontmatter.tags : [],
       links: extractWikilinks(body),
+      status: String(frontmatter.status ?? "").trim().toLowerCase(),
+      supersedes: stemsOfRefs(frontmatter.supersedes),
     });
   }
   const snap: Snapshot = { sha, notes };

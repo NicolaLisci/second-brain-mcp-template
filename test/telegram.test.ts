@@ -56,7 +56,7 @@ describe("formatReply", () => {
     expect(out).toContain("• 00 Inbox/ciao.md");
   });
   it("tells the user how to force a save the duplicate check blocked", () => {
-    const blocked: CaptureResult = { status: "candidates", candidates: [{ vault: "personal", path: "00 Inbox/ciao.md", title: "ciao", type: "source", excerpt: "", passage: "", score: 4, coverage: 1 }], dedup_token: "t", hint: "" };
+    const blocked: CaptureResult = { status: "candidates", candidates: [{ vault: "personal", path: "00 Inbox/ciao.md", title: "ciao", type: "source", excerpt: "", passage: "", score: 4, coverage: 1, superseded: false }], dedup_token: "t", hint: "" };
     expect(formatReply(blocked, "personal", "high: x", [])).toContain("/save");
   });
   it("reports the routing reason only for automatic captures", () => {

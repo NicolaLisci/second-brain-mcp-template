@@ -233,3 +233,47 @@ describe("coverage: what is worth showing a human", () => {
     expect(cov(r, "10 Projects/Make or buy.md")).toBe(1);
   });
 });
+
+describe("superseded notes", () => {
+  const mk = (extra: string, title: string, body: string) => `---\ntype: concept\ntags: []\n${extra}---\n\n# ${title}\n\n${body}\n`;
+  async function run(files: Record<string, string>, q: string) {
+    const ok = new FakeOctokit();
+    for (const [p, c] of Object.entries(files)) ok.files.set(p, c);
+    return searchVault(new FakeVault(ok, "work"), q, 10);
+  }
+
+  it("ranks a note with status: superseded below an equally good active one, but still returns it", async () => {
+    const r = await run({
+      "30 Resources/Hosting old.md": mk("status: superseded\n", "Hosting decision", "Chose a VPS for the server."),
+      "30 Resources/Hosting new.md": mk("status: active\n", "Hosting decision", "Chose a managed platform."),
+    }, "hosting decision");
+    expect(r.map((x) => x.path)).toEqual(["30 Resources/Hosting new.md", "30 Resources/Hosting old.md"]);
+    expect(r[1].superseded).toBe(true);
+    expect(r[0].superseded).toBe(false);
+    expect(r[1].score).toBeLessThan(CANDIDATE_THRESHOLD);
+  });
+  it("treats a note named in another note's `supersedes` as superseded, with no change to the old note", async () => {
+    const r = await run({
+      "30 Resources/Hosting old.md": mk("", "Hosting decision", "Chose a VPS."),
+      "30 Resources/Hosting new.md": mk("supersedes: [[Hosting old]]\n", "Hosting decision", "Chose a platform."),
+    }, "hosting decision");
+    expect(r[0].path).toBe("30 Resources/Hosting new.md");
+    expect(r.find((x) => x.path.endsWith("old.md"))!.superseded).toBe(true);
+  });
+  it("does not penalize other status values (unread, reference, exploring) or a missing status", async () => {
+    const r = await run({
+      "30 Resources/A.md": mk("status: unread\n", "Common topic", "Unique word zeppelin."),
+      "30 Resources/B.md": mk("status: reference\n", "Other common topic", "Unique word zeppelin."),
+      "30 Resources/C.md": mk("", "Third common topic", "Unique word zeppelin."),
+    }, "zeppelin");
+    expect(r.every((x) => !x.superseded)).toBe(true);
+  });
+  it("does not let a wikilink hop float a superseded note back up", async () => {
+    const r = await run({
+      "30 Resources/Active.md": mk("", "Active topic", "See [[Older]] for history, word zeppelin."),
+      "30 Resources/Older.md": mk("status: superseded\n", "Older", "History."),
+    }, "zeppelin");
+    expect(r[0].path).toBe("30 Resources/Active.md");
+    expect(r.find((x) => x.path.endsWith("Older.md"))!.score).toBeLessThan(0.5);
+  });
+});

@@ -14,7 +14,7 @@ export function registerTools(server: McpServer, deps: CaptureDeps) {
     "sb_search",
     {
       description:
-        "Search the user's second brain (Obsidian vaults on GitHub). Three passes: titles/frontmatter, full text, one hop of [[wikilinks]]. Use before answering 'what did we decide about…' and before capturing. Returns vault, path, title, type, excerpt, score.",
+        "Search the user's second brain (Obsidian vaults on GitHub). Three passes: titles/frontmatter, full text, one hop of [[wikilinks]]. Use before answering 'what did we decide about…' and before capturing. Returns vault, path, title, type, excerpt, score, superseded. Results with superseded=true are replaced by a newer note: do not present them as the current decision, and cite the replacing note instead.",
       inputSchema: {
         query: z.string().min(2),
         vault: z.enum(["work", "personal", "both"]).default("both"),

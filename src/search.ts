@@ -16,6 +16,8 @@ export interface SearchResult {
    * on purpose: `score` decides duplicates, `coverage` decides what is worth showing a human.
    */
   coverage: number;
+  /** replaced by a newer note (`status: superseded|archived`, or listed in another note's `supersedes`): ranked last, never hidden */
+  superseded: boolean;
 }
 export const CANDIDATE_THRESHOLD = 3;
 /**
@@ -25,6 +27,8 @@ export const CANDIDATE_THRESHOLD = 3;
  * answer than four notes that share a word by accident.
  */
 export const ANSWER_COVERAGE = 0.5;
+/** Score multiplier for superseded notes: they stay findable for historical questions but sink below current knowledge. */
+export const SUPERSEDED_FACTOR = 0.3;
 
 export { tokenize };
 
@@ -153,13 +157,24 @@ export async function searchVault(client: VaultClient & { vault: VaultId }, quer
     }
   }
 
+  // Superseded: marked so in its own status, or named in another note's `supersedes`. Only those
+  // two status values count: `unread`, `reference`, `exploring`... are other lifecycles entirely.
+  const stemOf = (p: string) => p.split("/").pop()!.replace(/\.md$/, "").toLowerCase();
+  const replaced = new Set<string>();
+  for (const n of loaded.values()) for (const s of n.supersedes) replaced.add(s);
+  const isSuperseded = (p: string) => {
+    const st = loaded.get(p)!.status;
+    return st === "superseded" || st === "archived" || replaced.has(stemOf(p));
+  };
+  for (const [path, sc] of scores) if (isSuperseded(path)) scores.set(path, sc * SUPERSEDED_FACTOR);
+
   return [...scores]
     .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
     .slice(0, limit)
     .map(([path, score]) => {
       const n = loaded.get(path)!;
       return {
-        vault: client.vault, path, title: n.title, type: n.type, score, coverage: coverages.get(path) ?? 0,
+        vault: client.vault, path, title: n.title, type: n.type, score, coverage: coverages.get(path) ?? 0, superseded: isSuperseded(path),
         excerpt: bestPassage(n.body, q, 4, 320),
         passage: bestPassage(n.body, q, 14, 900),
       };

@@ -117,3 +117,18 @@ body
       .toBe("---\r\nupdated: 2026-08-29\r\n---\r\nbody\r\n");
   });
 });
+
+describe("wikilink values in frontmatter", () => {
+  it("keeps `supersedes: [[A]], [[B]]` as a string, not a broken list, and round-trips it", () => {
+    const md = "---\ntype: concept\nsupersedes: [[A]], [[B|alias]]\n---\nbody\n";
+    const { frontmatter, body } = parseNote(md);
+    expect(frontmatter.supersedes).toBe("[[A]], [[B|alias]]");
+    expect(serializeNote(frontmatter, body)).toBe(md);
+  });
+  it("stemsOfRefs reduces wikilinks, paths and lists to lowercase file stems", async () => {
+    const { stemsOfRefs } = await import("../src/snapshot");
+    expect(stemsOfRefs("[[Folder/Note One|x]], [[Two]]")).toEqual(["note one", "two"]);
+    expect(stemsOfRefs(["Three.md", "Four"])).toEqual(["three", "four"]);
+    expect(stemsOfRefs(undefined)).toEqual([]);
+  });
+});
