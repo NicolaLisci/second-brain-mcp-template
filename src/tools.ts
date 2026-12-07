@@ -1,4 +1,4 @@
-import { CUT_RULE, NEVER_RULES, NOTE_TYPES, SUPERSEDE_RULE, vaultScopeLine } from "./conventions";
+import { CUT_RULE, DECISION_RULE, NEVER_RULES, NOTE_TYPES, SUPERSEDE_RULE, vaultScopeLine } from "./conventions";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { capture, type CaptureDeps } from "./capture";
@@ -71,6 +71,7 @@ export function registerTools(server: McpServer, deps: CaptureDeps) {
         `type: ${NOTE_TYPES}`,
         "destination: omit it — 'auto' captures land in 00 Inbox and 'explicit' ones in the PARA folder for the type. Pass 'inbox' only for a capture channel whose notes must always be filed later.",
         "Protocol: call with mode 'check' (default). If status is 'candidates', read them with sb_get, then call again with the same title and the returned dedup_token, using mode 'update' + target_path (append to an existing note) or mode 'new' (genuinely new). trigger 'auto' for unprompted captures (lands in 00 Inbox), 'explicit' when the user asked.",
+        `Decisions: ${DECISION_RULE}`,
         `fields.supersedes: ${SUPERSEDE_RULE} Pass titles exactly as sb_search returns them, from the same vault; a title that matches no note is dropped and named in the result's warning, so read warning. In mode 'update' the titles are added to the target note's own supersedes line and nothing else in its frontmatter changes.`,
         "Always provide real sources (url/path/jira/conversation/person); never invent one. After a capture, tell the user in one line: vault and title.",
       ].join(" "),

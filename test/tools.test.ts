@@ -3,6 +3,7 @@ import { URL } from "node:url";
 import { beforeEach, describe, expect, it } from "vitest";
 import type { CaptureDeps } from "../src/capture";
 import { registerTools } from "../src/tools";
+import { DECISION_RULE, NOTE_TYPES, SUPERSEDE_RULE } from "../src/conventions";
 import { FakeOctokit, FakeVault } from "./fakes";
 import { clearSnapshotCache } from "../src/snapshot";
 
@@ -133,6 +134,32 @@ describe("registerTools", () => {
       });
       expect(res.isError).toBe(true);
       expect(res.content[0].text).toMatch(/^bad_token:/);
+    });
+  });
+
+  describe("decision convention", () => {
+    it("sb_capture carries the decision rule and keeps the supersede rule", () => {
+      const { server } = setup();
+      const d = server.tools.get("sb_capture")!.description!;
+      expect(d).toContain(DECISION_RULE);
+      expect(d).toContain(SUPERSEDE_RULE);
+      for (const part of ["Context", "Alternatives considered", "Rationale", "Assumptions", "Revisit when", "Outcome"]) {
+        expect(DECISION_RULE).toContain(part);
+      }
+      expect(DECISION_RULE).toMatch(/concept/);
+      expect(DECISION_RULE).toMatch(/tag "decision"/);
+    });
+
+    it("adds no note type", () => {
+      expect(NOTE_TYPES).toBe(
+        '"concept" for an idea, fact or definition; "project" for something with an outcome and next actions; "area" for an ongoing responsibility; "source" for external material.',
+      );
+      expect(NOTE_TYPES).not.toMatch(/decision/i);
+    });
+
+    it("the chat-project copy mirrors the rule", () => {
+      const copy = readFileSync(new URL("../client-config/chat-project-instructions.md", import.meta.url), "utf8");
+      expect(copy).toContain(DECISION_RULE);
     });
   });
 });

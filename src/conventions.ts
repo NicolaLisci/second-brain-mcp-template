@@ -34,3 +34,11 @@ export const SUPERSEDE_RULE =
   "A decision that replaces an earlier one is a NEW note that lists the old note's exact title in supersedes; the old note is never overwritten, edited or deleted — it stays as history and search ranks it last.";
 
 export const vaultScopeLine = (id: keyof typeof VAULT_SCOPE) => `"${id}": ${VAULT_SCOPE[id]}`;
+
+/**
+ * How a decision worth revisiting is written. Convention only, no new note type. Like
+ * `SUPERSEDE_RULE` it is for clients that write the body themselves (sb_capture over MCP): the
+ * Telegram router's schema has no fields for these parts, so its prompt does not carry it.
+ */
+export const DECISION_RULE =
+  "A decision worth revisiting later (not every choice) is a concept note with the thematic tag \"decision\" — no new type. Put these labelled parts in the body: Context, Alternatives considered, Rationale, Assumptions, Revisit when, Outcome (leave it empty, it is filled later). If it changes an earlier decision, also apply the supersedes rule.";

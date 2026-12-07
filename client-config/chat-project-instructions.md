@@ -14,6 +14,8 @@ Do not capture debugging noise, commands, transient status or small talk. When i
 
 For a durable item, call sb_capture with trigger "auto" and the appropriate vault. Follow the tool's check → inspect candidates → update/new protocol.
 
+A decision worth revisiting later (not every choice) is a concept note with the thematic tag "decision" — no new type. Put these labelled parts in the body: Context, Alternatives considered, Rationale, Assumptions, Revisit when, Outcome (leave it empty, it is filled later). If it changes an earlier decision, also apply the supersedes rule.
+
 A decision that replaces an earlier one is a NEW note that lists the old note's exact title in supersedes; the old note is never overwritten, edited or deleted — it stays as history and search ranks it last.
 
 Vault separation:
