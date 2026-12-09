@@ -1,175 +1,163 @@
-# Second Brain MCP
+<p align="center">
+<img src="docs/images/readme/hero.svg" alt="Second Brain MCP: one memory for every AI assistant, with your notes kept in your own GitHub. Three MCP tools: sb_search, sb_get and sb_capture." width="100%">
+</p>
 
-A self-hosted MCP server that gives AI assistants a shared, durable memory backed by two Obsidian-compatible GitHub repositories.
+<p align="center">
+<img alt="MCP" src="https://img.shields.io/badge/protocol-MCP-7b61ff?style=flat-square">
+<img alt="Cloudflare Workers" src="https://img.shields.io/badge/runs%20on-Cloudflare%20Workers-f38020?style=flat-square">
+<img alt="Storage" src="https://img.shields.io/badge/storage-GitHub%20·%20Markdown-1b1830?style=flat-square">
+<img alt="Tests" src="https://img.shields.io/badge/tests-233%20passing-7b61ff?style=flat-square">
+</p>
 
-It exposes three core tools:
+<p align="center">
+Every AI assistant you use remembers different things and follows different rules.<br>
+This self-hosted MCP server gives them <b>one shared, durable memory</b>:<br>
+two Obsidian-compatible GitHub repositories, one for work and one for personal knowledge.
+</p>
 
-- `sb_search` — search knowledge across the vaults.
-- `sb_get` — read a specific note.
-- `sb_capture` — safely create or update durable knowledge.
+## What your assistants get
 
-The server runs on Cloudflare Workers and uses GitHub as storage. Claude Code, Codex, Claude, ChatGPT and an optional Telegram bot can all use the same knowledge base and the same capture rules.
+Three tools, the same for every client:
 
-## What this project solves
+| Tool | What it does |
+|---|---|
+| `sb_search` | Searches both vaults in three passes: titles and frontmatter, full text, one hop of `[[wikilinks]]`. Results carry their dates and flag notes replaced by a newer decision. |
+| `sb_get` | Reads one note: frontmatter, body, outgoing links, git sha and provenance fields. |
+| `sb_capture` | Writes durable knowledge, but only after a duplicate check, and in the format of your own vault templates. |
 
-Without a shared memory layer, every AI client remembers different things and applies different rules. This server centralizes:
-
-- where knowledge is stored;
-- how work and personal knowledge are separated;
-- duplicate detection;
-- note formatting;
-- retrieval;
-- automatic capture rules;
-- authentication.
-
-The result is one Second Brain that multiple AI assistants can read and update consistently.
-
-## Architecture
+A capture is a two-step conversation. The first call never writes: it returns any
+possible duplicates and a short-lived signed token.
 
 ```text
-Claude Code ─┐
-Codex ───────┤
-Claude ──────┤
-ChatGPT ─────┼── MCP / OAuth ── Cloudflare Worker ── GitHub API ── Obsidian vaults
-Telegram ────┘                       │
-                                    ├── Workers AI (optional)
-                                    └── Cloudflare KV
+{ "status": "candidates", "candidates": [ … ], "dedup_token": "…",
+  "hint": "Possible duplicates found. Read them with sb_get, then call sb_capture again …" }
 ```
 
-The Worker is stateless. Vault content is read and written through the GitHub API; it is not cloned to persistent Worker storage.
+The client reads the candidates, decides whether this is the same knowledge, and calls
+again with the token to update the existing note or create a new one:
 
-## Full setup: second brain + one configuration for every AI
+```text
+{ "status": "created", "vault": "personal",
+  "path": "00 Inbox/2026-12-09 1547 hosting-decision.md", "commit": "…" }
+```
 
-The [`agent-os/`](agent-os/README.md) folder adds the other half: vault seeds and a
-centralized agent configuration (`AGENT.md`, `Me.md`, `MEMORY.md`, second-brain skills,
-Claude Code/Codex hooks, a macOS installer). To install everything as a non-technical
-user on a Mac, open this repository with Claude Code and ask it to follow
-[`agent-os/INSTALLA.md`](agent-os/INSTALLA.md); it calls the server installer below as one phase.
+<p align="center">
+<img src="docs/images/readme/capture-flow.svg" alt="Capture flow in four steps: sb_capture checks for duplicates and returns a signed short-lived token, sb_get reads each candidate, the client decides same or distinct, then writes an update or a new note with the token." width="100%">
+</p>
+
+## How it fits together
+
+<p align="center">
+<img src="docs/images/readme/architecture.svg" alt="Claude Code, Codex, Claude, ChatGPT and Telegram call one stateless Cloudflare Worker. The Worker searches, deduplicates, renders notes with the vault templates and routes them to a work or a personal GitHub vault. Workers AI and KV are optional." width="100%">
+</p>
+
+- **One place for the rules.** Where knowledge goes, how work and personal stay apart,
+  how duplicates are caught, how notes are formatted, how search works and who may log
+  in: all of it lives in the server, so every client behaves the same.
+- **Your notes stay yours.** The vaults are plain Markdown in your GitHub repositories,
+  readable in Obsidian, with full git history. The Worker is stateless and keeps no copy;
+  KV only holds OAuth state and short-lived clarifications.
+- **Work stays out of personal.** The two-vault split is a trust boundary: a capture that
+  matches a denylist term is refused from the personal vault.
+- **Formatting belongs to the vault.** The server fills the templates in
+  `90 System/Templates/` of the destination vault, so you can change the format without
+  touching any client prompt.
+- **Search quality is measured.** `test/retrieval-benchmark.test.ts` runs 21 queries on a
+  synthetic vault: Recall@3 0.83, MRR 0.83, no-answer accuracy 1.00. Known lexical limits
+  (synonyms, cross-language queries) are reported, not hidden.
+
+More detail: [Architecture](docs/ARCHITECTURE.md) · [Security model](docs/SECURITY.md).
 
 ## Start here
 
-If you are not a developer, do **not** start by reading the source code.
+You do not need to read the source code to install it.
 
 1. Read [docs/QUICKSTART.md](docs/QUICKSTART.md).
 2. Open this repository with an AI coding agent such as Claude Code or Codex.
-3. Ask the agent to follow [docs/AGENT-INSTALLER.md](docs/AGENT-INSTALLER.md).
-4. The agent should guide you through each external step and verify it before continuing.
+3. Ask the agent to follow [docs/AGENT-INSTALLER.md](docs/AGENT-INSTALLER.md). It guides
+   you through each external step and verifies it before moving on.
 
-Full documentation:
+In Italian: [Installazione semplice](docs/INSTALLAZIONE-SEMPLICE-IT.md).
 
-- [Quick start](docs/QUICKSTART.md)
-- [Installazione semplice in italiano](docs/INSTALLAZIONE-SEMPLICE-IT.md)
-- [Guided installation](docs/SETUP.md)
-- [Agent installer playbook](docs/AGENT-INSTALLER.md)
-- [Architecture](docs/ARCHITECTURE.md)
-- [Security model](docs/SECURITY.md)
-- [Troubleshooting](docs/TROUBLESHOOTING.md)
-- [Glossary](docs/GLOSSARY.md)
-- [Client configuration](client-config/README.md)
+**The full kit.** [`agent-os/`](agent-os/README.md) adds the other half: vault seeds and a
+single agent configuration for every AI (`AGENT.md`, `Me.md`, `MEMORY.md`, second-brain
+skills, Claude Code and Codex hooks, a macOS installer). On a Mac, open this repository
+with Claude Code and ask it to follow [`agent-os/INSTALLA.md`](agent-os/INSTALLA.md); it
+runs the server installer as one of its phases.
 
-## Prerequisites
+## You will need
 
-You need:
-
-- a GitHub account;
-- two GitHub repositories for your vaults, normally one for work and one for personal knowledge;
+- a GitHub account and two repositories for your vaults (work and personal);
 - a Cloudflare account;
 - Node.js and npm on the machine used for setup;
-- optionally Telegram if you want mobile capture.
+- optionally Telegram, for capture from your phone.
 
-The two vault repositories should contain these folders:
+Each vault needs these folders and templates:
 
 ```text
 00 Inbox/
 10 Projects/
 20 Areas/
 30 Resources/
-90 System/Templates/
-```
-
-and these templates:
-
-```text
 90 System/Templates/Concept.md
 90 System/Templates/Project.md
 90 System/Templates/Area.md
 90 System/Templates/Source.md
 ```
 
-Example templates are documented in the setup guide.
+Example templates are in the [setup guide](docs/SETUP.md) and in
+[`agent-os/vault-work`](agent-os/vault-work).
 
-## Configuration
-
-Copy:
-
-```bash
-cp .dev.vars.example .dev.vars
-```
-
-Then fill in your own values.
-
-Important configuration fields:
-
-```text
-ALLOWED_LOGIN
-GITHUB_OWNER
-WORK_VAULT_REPO
-PERSONAL_VAULT_REPO
-VAULT_BRANCH
-CAPTURE_TIMEZONE
-DENYLIST_TERMS
-```
-
-Secrets must be stored with `wrangler secret put` in production. Never commit `.dev.vars`, tokens, passwords or private URLs containing credentials.
-
-## Local development
+## Configure, test, deploy
 
 ```bash
+cp .dev.vars.example .dev.vars   # then fill in your own values
 npm install
-npm run verify   # tests + type-check, the same gate CI runs on every push
+npm run verify                   # tests + type-check, the same gate CI runs on every push
 npm run dev
 ```
 
-`test/retrieval-benchmark.test.ts` measures search quality (Recall@3, MRR, no-answer accuracy) on a synthetic vault. Known lexical limits, synonyms and cross-language queries, are reported but do not fail the suite.
+The main settings are `ALLOWED_LOGIN`, `GITHUB_OWNER`, `WORK_VAULT_REPO`,
+`PERSONAL_VAULT_REPO`, `VAULT_BRANCH`, `CAPTURE_TIMEZONE` and `DENYLIST_TERMS`. In
+production, store secrets with `wrangler secret put`. Never commit `.dev.vars`, tokens,
+passwords or URLs containing credentials.
 
-## Deploy
-
-Create a Cloudflare KV namespace, replace `00000000000000000000000000000000` in `wrangler.jsonc`, configure the secrets and deploy:
+To deploy, create a Cloudflare KV namespace, replace `00000000000000000000000000000000`
+in `wrangler.jsonc` with its id, set the secrets, then:
 
 ```bash
 npx wrangler deploy
 ```
 
-Your MCP endpoint will normally be:
+Your MCP endpoint is normally `https://<your-worker>.<your-subdomain>.workers.dev/mcp`.
+An unauthenticated request must return an authentication challenge, never the tools.
+Client setup for Claude Code, Codex, Claude and ChatGPT: [client-config](client-config/README.md).
 
-```text
-https://<your-worker>.<your-subdomain>.workers.dev/mcp
-```
+## Capture from your phone (optional)
 
-An unauthenticated request should return an authentication challenge rather than exposing the tools.
+Send a normal message to a Telegram bot: the Worker classifies it, picks the vault,
+structures it and saves it. The MCP server works without Telegram.
 
-## Optional Telegram capture
+After deploying, send `/help` to the bot once. It publishes its command menu (`/ask`,
+`/askpersonal`, `/askwork`, `/save`, `/work`, `/help`), which Telegram then shows when
+you type `/`.
 
-The Telegram integration lets you send normal messages to a bot. The Worker can classify the message, choose the correct vault, structure it and save it.
+## Before you make your fork public
 
-Telegram is optional. The MCP server works without it.
-
-After deploying, send `/help` to the bot once: it publishes its command menu (`/ask`, `/askpersonal`, `/askwork`, `/save`, `/work`, `/help`), which Telegram then shows when you type `/`.
-
-## Public-template safety
-
-This repository is designed to be safe to publish, but every deployment has its own secrets and organizational constraints.
-
-Before making your own fork public:
+Every deployment has its own secrets and organisational constraints:
 
 - run a secret scanner such as Gitleaks;
-- keep private deny terms in the `DENYLIST_TERMS` Worker secret rather than committing them;
-- verify that no real company/client names were added to examples;
-- verify that no Worker URLs, repository names or account IDs identify private infrastructure;
+- keep private deny terms in the `DENYLIST_TERMS` Worker secret, never in the repository;
+- check that no real company or client names slipped into examples;
+- check that no Worker URL, repository name or account id identifies private infrastructure;
 - never commit `.dev.vars`.
 
-See [docs/SECURITY.md](docs/SECURITY.md).
+See [docs/SECURITY.md](docs/SECURITY.md). Stuck? [Troubleshooting](docs/TROUBLESHOOTING.md) ·
+[Glossary](docs/GLOSSARY.md).
 
-## For agents modifying this project
+## For agents changing this project
 
-Read [AGENTS.md](AGENTS.md) and [CLAUDE.md](CLAUDE.md) before changing code. They describe invariants that are not obvious from individual files.
+Read [AGENTS.md](AGENTS.md) and [CLAUDE.md](CLAUDE.md) before changing code. They
+describe invariants that are not obvious from individual files.
+
+<sub>README visuals are pure SVG generated by [`docs/tools/readme-art.py`](docs/tools/readme-art.py); the note in the hero is example content.</sub>
